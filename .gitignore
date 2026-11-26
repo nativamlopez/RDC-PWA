@@ -1,0 +1,11 @@
+# App Android original (binario, no se publica)
+*.apk
+
+# Configuración local de herramientas
+.claude/
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store
+node_modules/
