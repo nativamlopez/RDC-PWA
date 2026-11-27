@@ -4,7 +4,7 @@
    - Al publicar cambios, suba VERSION para que los usuarios
      reciban el aviso "Nueva versión disponible"
    ========================================================= */
-const VERSION = "1.2.0-pwa.1";
+const VERSION = "1.2.0-pwa.2";
 const CACHE = `rdc-${VERSION}`;
 
 const ASSETS = [

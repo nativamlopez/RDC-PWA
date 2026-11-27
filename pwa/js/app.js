@@ -623,7 +623,6 @@
       ])
     });
     html += dailyCard(t, sm);
-    html += categoryCard(sm);
     html += issuesCard(sm.issues);
 
     html += `<div class="sec-head"><h2>Gastos<span class="count">${sm.sum.n}</span></h2>${closed ? "" : `<button class="link" data-action="add-exp" data-id="${t.id}">+ Agregar</button>`}</div>`;
@@ -631,7 +630,7 @@
 
     html += card({
       title: "Exportar rendición",
-      body: `<p class="p muted" style="font-size:13px">Incluye datos del viaje, liquidación del anticipo, resumen por categoría y el detalle con retenciones.</p>
+      body: `<p class="p muted" style="font-size:13px">Incluye datos del viaje, liquidación del anticipo, resumen por tipo de documento y el detalle con retenciones.</p>
         <div class="export-opts mt12">
           <button class="export-opt" data-action="exp-xlsx" data-id="${t.id}"><span class="file-ic xls">XLS</span><span><b>Excel</b><small>.xlsx con formato</small></span></button>
           <button class="export-opt" data-action="exp-csv" data-id="${t.id}"><span class="file-ic csv">CSV</span><span><b>CSV</b><small>Separado por “;”</small></span></button>
@@ -649,13 +648,18 @@
     return html;
   }
 
-  function categoryCard(sm) {
-    if (!sm.sum.n) return "";
-    const by = S.groupBy(sm.expenses, (e) => e.categoria);
-    const items = S.CATEGORIAS.filter((c) => by.has(c.id))
-      .map((c) => ({ label: c.label, color: c.color, s: S.sumExpenses(by.get(c.id)) }))
-      .sort((a, b) => b.s.liq - a.s.liq);
-    return barsCard("Gastos por categoría", items, sm.sum.liq);
+  /** Color e ícono de cada tipo de documento (lista de gastos y reportes) */
+  const TIPO_VIS = {
+    Factura: { color: "#1D4E89", icon: "i-file" },
+    Peaje: { color: "#2A8A9E", icon: "c-road" },
+    Recibo: { color: "#B7791F", icon: "i-edit" },
+    Viatico: { color: "#2F855A", icon: "c-wallet" },
+    Planilla: { color: "#6B5BB5", icon: "i-table" },
+    DJ: { color: "#556273", icon: "i-user" }
+  };
+
+  function tipoVis(tipo) {
+    return TIPO_VIS[tipo] || TIPO_VIS.Factura;
   }
 
   function barsCard(title, items, total) {
@@ -677,10 +681,10 @@
   }
 
   function expenseRow(e) {
-    const cat = S.catById(e.categoria);
+    const tv = tipoVis(e.tipo);
     const c = e.calc || S.computeExpense(e);
     const iss = S.expenseIssues(e).filter((i) => i.code !== "foto");
-    const title = e.concepto || e.proveedor || cat.label;
+    const title = e.concepto || e.proveedor || C.tipoLabel(e.tipo);
     const meta = [
       C.tipoLabel(e.tipo) + (e.tipo === "Recibo" && e.bien ? " (bien)" : ""),
       e.nroDoc ? `N° ${e.nroDoc}` : "",
@@ -689,7 +693,7 @@
       .filter(Boolean)
       .join(" · ");
     return `<button class="list-row" data-action="edit-exp" data-id="${e.id}">
-      <span class="cat-ic" style="--c:${cat.color}">${icon("c-" + cat.icon)}</span>
+      <span class="cat-ic" style="--c:${tv.color}">${icon(tv.icon)}</span>
       <div style="min-width:0">
         <div class="t">${esc(title)}</div>
         <div class="m">${iss.length ? `<i class="warn-dot" title="Datos pendientes"></i>` : ""}${
@@ -871,7 +875,6 @@
     const st = {
       tipo: ex ? ex.tipo : preset.tipo || "Factura",
       bien: ex ? !!ex.bien : !!preset.bien,
-      catTouched: !!ex || !!preset.categoria,
       photo: null,
       photoChanged: false
     };
@@ -879,11 +882,8 @@
       fecha: preset.fecha || defDate,
       liquido: preset.liquido || "",
       proveedor: "",
-      nit: "",
       nroDoc: "",
-      concepto: "",
-      pago: "Efectivo",
-      categoria: preset.categoria || autoCat(st.tipo) || "alimentacion"
+      concepto: ""
     };
 
     const body = `<form class="form" id="exp-form" autocomplete="off" novalidate>
@@ -908,16 +908,9 @@
       <div class="form-sec">Datos del gasto</div>
       <div class="grid2">
         <label class="field"><span>Fecha <em>*</em></span><input type="date" name="fecha" value="${esc(v.fecha)}" /></label>
-        <label class="field"><span>Forma de pago</span><select name="pago">${S.PAGOS.map((p) => `<option ${p === v.pago ? "selected" : ""}>${p}</option>`).join("")}</select></label>
-      </div>
-      <label class="field"><span>Categoría</span>
-        <select name="categoria" id="f-cat">${S.CATEGORIAS.map((c) => `<option value="${c.id}" ${c.id === v.categoria ? "selected" : ""}>${c.label}</option>`).join("")}</select>
-      </label>
-      <label class="field"><span id="l-prov">Proveedor / beneficiario</span><input name="proveedor" maxlength="120" placeholder="Nombre o razón social" value="${esc(v.proveedor)}" /></label>
-      <div class="grid2">
-        <label class="field"><span id="l-nit">NIT / CI</span><input name="nit" maxlength="30" inputmode="numeric" value="${esc(v.nit)}" /></label>
         <label class="field"><span id="l-doc">N° documento</span><input name="nroDoc" maxlength="40" value="${esc(v.nroDoc)}" /></label>
       </div>
+      <label class="field"><span id="l-prov">Proveedor / beneficiario</span><input name="proveedor" maxlength="120" placeholder="Nombre o razón social" value="${esc(v.proveedor)}" /></label>
       <label class="field"><span>Concepto / detalle</span><textarea name="concepto" maxlength="300" placeholder="Ej. Almuerzo equipo técnico, pasaje La Paz – Oruro…">${esc(v.concepto)}</textarea></label>
 
       <div class="form-sec">Comprobante</div>
@@ -941,7 +934,6 @@
         const $bien = el.querySelector("#f-bien");
         const $bienWrap = el.querySelector("#f-bien-wrap");
         const $tipo = el.querySelector("#f-tipo");
-        const $cat = el.querySelector("#f-cat");
 
         const update = () => {
           const liq = parseAmount($liq.value);
@@ -951,7 +943,6 @@
           el.querySelector("#f-hint").innerHTML = `${icon("i-info")}<span>${esc(C.buildHint(st.tipo, st.bien))}</span>`;
           const isFac = st.tipo === "Factura" || st.tipo === "Peaje";
           el.querySelector("#l-prov").textContent = isFac ? "Proveedor" : "Beneficiario";
-          el.querySelector("#l-nit").textContent = st.tipo === "Factura" ? "NIT del proveedor" : "NIT / CI";
           el.querySelector("#l-doc").textContent =
             st.tipo === "Factura" ? "N° de factura" : st.tipo === "Recibo" ? "N° de recibo" : "N° de documento";
         };
@@ -971,14 +962,7 @@
             st.bien = false;
             $bien.checked = false;
           }
-          if (!st.catTouched) {
-            const ac = autoCat(st.tipo);
-            if (ac) $cat.value = ac;
-          }
           update();
-        });
-        $cat.addEventListener("change", () => {
-          st.catTouched = true;
         });
 
         // Foto del comprobante
@@ -1063,15 +1047,12 @@
             id,
             viajeId: trip.id,
             fecha: f.fecha.value,
-            categoria: $cat.value,
             tipo: st.tipo,
             bien: st.tipo === "Recibo" ? st.bien : false,
             liquido: C.round2(liq),
             proveedor: f.proveedor.value.trim(),
-            nit: f.nit.value.trim(),
             nroDoc: f.nroDoc.value.trim(),
             concepto: f.concepto.value.trim(),
-            pago: f.pago.value,
             tieneFoto
           });
           closeLayer(layer);
@@ -1105,11 +1086,6 @@
     });
   }
 
-  function autoCat(tipo) {
-    if (tipo === "Peaje") return "peajes";
-    if (tipo === "Viatico") return "viaticos";
-    return null;
-  }
 
   function compressImage(file, max = 1400, q = 0.72) {
     return new Promise((resolve, reject) => {
@@ -1301,14 +1277,8 @@
 
     html += chartCard(scopeTrips, ex);
     html += barsCard(
-      "Por categoría",
-      S.CATEGORIAS.map((c) => ({ label: c.label, color: c.color, s: S.sumExpenses(ex.filter((e) => e.categoria === c.id)) })),
-      s.liq
-    );
-    const tipoColors = { Factura: "#1D4E89", Peaje: "#2A8A9E", Recibo: "#B7791F", Viatico: "#2F855A", Planilla: "#6B5BB5", DJ: "#556273" };
-    html += barsCard(
       "Por tipo de documento",
-      C.TIPOS.map((t) => ({ label: t.label, color: tipoColors[t.id], s: S.sumExpenses(ex.filter((e) => e.tipo === t.id)) })),
+      C.TIPOS.map((t) => ({ label: t.label, color: tipoVis(t.id).color, s: S.sumExpenses(ex.filter((e) => e.tipo === t.id)) })),
       s.liq
     );
 
@@ -1386,7 +1356,7 @@
 
       <div class="sec-head"><h2>Datos y respaldo</h2><span class="muted" style="font-size:12.5px">${plural(nT, "viaje", "viajes")} · ${plural(nE, "gasto", "gastos")}</span></div>
       <section class="card">
-        <button class="set-item" data-action="rep-xlsx-all"><span class="si">${icon("i-table")}</span><span><div class="st">Exportar todo a Excel</div><div class="ss">Viajes, gastos y categorías (.xlsx)</div></span>${icon("i-chev")}</button>
+        <button class="set-item" data-action="rep-xlsx-all"><span class="si">${icon("i-table")}</span><span><div class="st">Exportar todo a Excel</div><div class="ss">Viajes y gastos con retenciones (.xlsx)</div></span>${icon("i-chev")}</button>
         <button class="set-item" data-action="rep-csv-all"><span class="si">${icon("i-file")}</span><span><div class="st">Exportar todo a CSV</div><div class="ss">Todos los gastos en un archivo</div></span>${icon("i-chev")}</button>
         <button class="set-item" data-action="backup"><span class="si">${icon("i-download")}</span><span><div class="st">Crear respaldo</div><div class="ss">Archivo .json con datos y fotos</div></span>${icon("i-chev")}</button>
         <button class="set-item" data-action="restore"><span class="si">${icon("i-upload")}</span><span><div class="st">Restaurar respaldo</div><div class="ss">Reemplaza los datos actuales (también sirve para traer los datos de la app Android)</div></span>${icon("i-chev")}</button>
@@ -1564,7 +1534,7 @@
         body: [
           ["warn", "i-cal", "Días del viaje sin gastos registrados"],
           ["info", "i-camera", "Gastos sin foto del comprobante"],
-          ["warn", "i-file", "NIT, N° de factura, beneficiario o concepto faltantes"],
+          ["warn", "i-file", "N° de factura, beneficiario o concepto faltantes"],
           ["error", "i-alert", "Gastos que superan el anticipo"],
           ["ok", "i-lock", "Viajes terminados pendientes de cierre"]
         ]
@@ -1764,7 +1734,7 @@
       pickTrip((id) =>
         openExpenseSheet({
           tripId: id,
-          preset: { tipo: calcState.tipo, bien: calcState.bien, liquido: liq, categoria: autoCat(calcState.tipo) || undefined }
+          preset: { tipo: calcState.tipo, bien: calcState.bien, liquido: liq }
         })
       );
     },

@@ -37,14 +37,11 @@
   const DETAIL_COLS = [
     { h: "N°", w: 5 },
     { h: "Fecha", w: 11 },
-    { h: "Categoría", w: 14 },
     { h: "Tipo doc.", w: 10 },
     { h: "¿Bien?", w: 7 },
     { h: "N° documento", w: 13 },
-    { h: "Proveedor / Beneficiario", w: 26 },
-    { h: "NIT / CI", w: 13 },
-    { h: "Concepto", w: 32 },
-    { h: "Método de pago", w: 13 },
+    { h: "Proveedor / Beneficiario", w: 28 },
+    { h: "Concepto", w: 36 },
     { h: "Monto neto (Bs)", w: 14 },
     { h: "IT 3%", w: 10 },
     { h: "IUE 5%", w: 10 },
@@ -55,19 +52,22 @@
     { h: "Comprobante", w: 12 }
   ];
 
+  // Índices: 0 N° · 1 fecha · 2–6 texto · 7–12 montos · 13 palabras · 14 comprobante
+  const TXT_FROM = 2;
+  const TXT_TO = 6;
+  const BIEN_COL = 3;
+  const MONEY_FROM = 7;
+
   function detailValues(e, i) {
     const c = e.calc || S.computeExpense(e);
     return [
       i + 1,
       e.fecha,
-      S.catById(e.categoria).label,
       C.tipoLabel(e.tipo),
       e.tipo === "Recibo" ? (e.bien ? "Sí" : "No") : "",
       e.nroDoc || "",
       e.proveedor || "",
-      e.nit || "",
       e.concepto || "",
-      e.pago || "",
       c.mn,
       c.it,
       c.iue,
@@ -101,13 +101,10 @@
     const s = S.sumExpenses(expenses);
     const tot = new Array(head.length).fill("");
     const off = withTrip ? 1 : 0;
-    tot[off + 8] = "TOTALES";
-    tot[off + 10] = s.mn;
-    tot[off + 11] = s.it;
-    tot[off + 12] = s.iue;
-    tot[off + 13] = s.rciva;
-    tot[off + 14] = s.total;
-    tot[off + 15] = s.liq;
+    tot[off + TXT_TO] = "TOTALES";
+    [s.mn, s.it, s.iue, s.rciva, s.total, s.liq].forEach((v, k) => {
+      tot[off + MONEY_FROM + k] = v;
+    });
     lines.push(tot.map(csvCell).join(";"));
     // BOM para que Excel lea bien los acentos
     return "﻿" + lines.join("\r\n");
@@ -130,10 +127,10 @@
       if (withTrip) row.push({ v: (S.getTrip(e.viajeId) || {}).nombre || "", s: ST.wrap });
       row.push({ v: v[0], s: ST.int });
       row.push({ v: v[1], t: "d", s: ST.date });
-      for (let k = 2; k <= 9; k++) row.push({ v: v[k], s: k === 4 ? ST.center : ST.wrap });
-      for (let k = 10; k <= 15; k++) row.push({ v: v[k], s: ST.money });
-      row.push({ v: v[16], s: ST.wrap });
-      row.push({ v: v[17], s: ST.center });
+      for (let k = TXT_FROM; k <= TXT_TO; k++) row.push({ v: v[k], s: k === BIEN_COL ? ST.center : ST.wrap });
+      for (let k = MONEY_FROM; k < MONEY_FROM + 6; k++) row.push({ v: v[k], s: ST.money });
+      row.push({ v: v[MONEY_FROM + 6], s: ST.wrap });
+      row.push({ v: v[MONEY_FROM + 7], s: ST.center });
       rows.push(row);
     });
 
@@ -144,7 +141,7 @@
     tot[off + 1] = { v: expenses.length ? `${expenses.length} gastos` : "0 gastos", s: ST.totalLabel };
     const sums = [s.mn, s.it, s.iue, s.rciva, s.total, s.liq];
     for (let k = 0; k < 6; k++) {
-      const c = off + 10 + k;
+      const c = off + MONEY_FROM + k;
       const L = X.colName(c);
       tot[c] = expenses.length
         ? { v: sums[k], f: `SUM(${L}${first + 1}:${L}${last + 1})`, s: ST.moneyTotal }
@@ -206,31 +203,6 @@
     rows.push([L("Monto en palabras"), V(C.montoEnPalabras(Math.abs(sm.saldo)))]);
     rows.push([]);
 
-    // Por categoría
-    rows.push([{ v: "POR CATEGORÍA", s: ST.section }]);
-    rows.push(["Categoría", "N° gastos", "Monto neto", "Líquido pagado", "% del total"].map((h) => ({ v: h, s: ST.header })));
-    const byCat = S.groupBy(sm.expenses, (e) => e.categoria);
-    S.CATEGORIAS.forEach((c) => {
-      const list = byCat.get(c.id);
-      if (!list) return;
-      const ss = S.sumExpenses(list);
-      rows.push([
-        { v: c.label, s: ST.wrap },
-        { v: ss.n, s: ST.int },
-        M(ss.mn),
-        M(ss.liq),
-        { v: s.liq ? ss.liq / s.liq : 0, s: ST.pct }
-      ]);
-    });
-    rows.push([
-      { v: "Total", s: ST.totalLabel },
-      { v: s.n, s: ST.intTotal },
-      { v: s.mn, s: ST.moneyTotal },
-      { v: s.liq, s: ST.moneyTotal },
-      { v: s.liq ? 1 : 0, s: ST.totalLabel }
-    ]);
-    rows.push([]);
-
     // Por tipo
     rows.push([{ v: "POR TIPO DE DOCUMENTO", s: ST.section }]);
     rows.push(["Tipo", "N° gastos", "Monto neto", "Retenciones", "Líquido pagado"].map((h) => ({ v: h, s: ST.header })));
@@ -241,6 +213,13 @@
       const ss = S.sumExpenses(list);
       rows.push([{ v: t.label, s: ST.wrap }, { v: ss.n, s: ST.int }, M(ss.mn), M(ss.total), M(ss.liq)]);
     });
+    rows.push([
+      { v: "Total", s: ST.totalLabel },
+      { v: s.n, s: ST.intTotal },
+      { v: s.mn, s: ST.moneyTotal },
+      { v: s.total, s: ST.moneyTotal },
+      { v: s.liq, s: ST.moneyTotal }
+    ]);
     rows.push([]);
 
     // Pendientes
@@ -323,19 +302,19 @@
     };
   }
 
-  function categorySheet(expenses) {
+  function tipoSheet(expenses) {
     const rows = [];
-    rows.push([{ v: "GASTOS POR CATEGORÍA", s: ST.title }]);
+    rows.push([{ v: "GASTOS POR TIPO DE DOCUMENTO", s: ST.title }]);
     rows.push([]);
-    rows.push(["Categoría", "N° gastos", "Monto neto", "Retenciones", "Líquido pagado", "% del total"].map((h) => ({ v: h, s: ST.header })));
+    rows.push(["Tipo", "N° gastos", "Monto neto", "Retenciones", "Líquido pagado", "% del total"].map((h) => ({ v: h, s: ST.header })));
     const s = S.sumExpenses(expenses);
-    const by = S.groupBy(expenses, (e) => e.categoria);
-    S.CATEGORIAS.forEach((c) => {
-      const list = by.get(c.id);
+    const by = S.groupBy(expenses, (e) => e.tipo);
+    C.TIPOS.forEach((t) => {
+      const list = by.get(t.id);
       if (!list) return;
       const ss = S.sumExpenses(list);
       rows.push([
-        { v: c.label, s: ST.wrap },
+        { v: t.label, s: ST.wrap },
         { v: ss.n, s: ST.int },
         { v: ss.mn, s: ST.money },
         { v: ss.total, s: ST.money },
@@ -351,7 +330,7 @@
       { v: s.liq, s: ST.moneyTotal },
       { v: s.liq ? 1 : 0, s: ST.totalLabel }
     ]);
-    return { name: "Por categoría", cols: [22, 11, 15, 15, 15, 12], rows, merges: ["A1:F1"], showGrid: false };
+    return { name: "Por tipo", cols: [22, 11, 15, 15, 15, 12], rows, merges: ["A1:F1"], showGrid: false };
   }
 
   /* ---------- API pública de exportación ---------- */
@@ -391,7 +370,7 @@
       [
         tripsOverviewSheet(sorted),
         detailSheet("Gastos", "Detalle de gastos · Todos los viajes", `${sorted.length} viajes · ${ex.length} gastos`, ex, true),
-        categorySheet(ex)
+        tipoSheet(ex)
       ],
       { title: "RDC · Viajes y gastos", author: S.state.settings.responsable || "RDC" }
     );

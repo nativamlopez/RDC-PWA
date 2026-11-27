@@ -429,8 +429,6 @@
     const out = [];
     if (!e.tieneFoto) out.push({ code: "foto", text: "Sin foto del comprobante" });
     if (e.tipo === "Factura" && !String(e.nroDoc || "").trim()) out.push({ code: "nro", text: "Falta N° de factura" });
-    if (e.tipo === "Factura" && !String(e.nit || "").trim()) out.push({ code: "nit", text: "Falta NIT del proveedor" });
-    if (e.tipo === "Recibo" && !String(e.nit || "").trim()) out.push({ code: "nit", text: "Falta NIT / CI del beneficiario" });
     if (["Recibo", "Planilla", "DJ", "Viatico"].includes(e.tipo) && !String(e.proveedor || "").trim())
       out.push({ code: "prov", text: "Falta nombre del beneficiario" });
     if (!String(e.concepto || "").trim()) out.push({ code: "concepto", text: "Falta concepto / detalle" });
